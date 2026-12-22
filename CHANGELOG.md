@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.0.6](https://github.com/bearbearean/nbsp/compare/v0.0.5...v0.0.6) - 2026-12-22
+
+### Added
+
+- basic post list for the homepage ([#37](https://github.com/bearbearean/nbsp/pull/37))
+- basic post viewing ([#37](https://github.com/bearbearean/nbsp/pull/37))
+- basic post creation ([#37](https://github.com/bearbearean/nbsp/pull/37))
+- markdown rendering and sanitizing ([#37](https://github.com/bearbearean/nbsp/pull/37))
+- add /account/profile to redirect to the current user ([#34](https://github.com/bearbearean/nbsp/pull/34))
+- add a link to the home page in the page header ([#32](https://github.com/bearbearean/nbsp/pull/32))
+- add a link in the header to the logged in user ([#27](https://github.com/bearbearean/nbsp/pull/27))
+
+### Fixed
+
+- make creator_user_id not unique for posts ([#37](https://github.com/bearbearean/nbsp/pull/37))
+
+### Other
+
+- *(deps)* update deps and fix breaking changes
+- *(deps)* update Cargo.lock
+- Merge pull request #46 from bearbearean/dependabot/cargo/dev/pulldown-cmark-0.13.5
+- Merge pull request #45 from bearbearean/dependabot/cargo/dev/tokio-1.54.1
+- Merge pull request #44 from bearbearean/dependabot/cargo/dev/ammonia-4.2.4
+- *(deps)* bump pulldown-cmark from 0.13.4 to 0.13.5
+- *(deps)* bump tokio from 1.53.1 to 1.54.1
+- *(deps)* bump ammonia from 4.2.0 to 4.2.4
+- *(deps)* bump thiserror from 2.0.20 to 2.0.21
+- add AI policy
+- *(deps)* update Cargo.lock
+- *(actions)* give names to all job steps
+- *(actions)* enable postgresql in the rust workflow
+- *(tests)* add integration tests setup and makers test task ([#33](https://github.com/bearbearean/nbsp/pull/33))
+- add code of conduct
+
 ## [0.0.5](https://github.com/bearbearean/nbsp/compare/v0.0.4...v0.0.5) - 2026-09-06
 
 ### Added
