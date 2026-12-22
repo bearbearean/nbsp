@@ -13,17 +13,17 @@ clippy.missing_docs_in_private_items = "warn"
 [dependencies]
 ammonia = "4.1.4"
 anyhow = "1.0.104"
-argon2 = { version = "0.5.3", features = ["std"] }
+argon2 = "0.6.0"
 askama = { version = "0.16.0", features = ["urlencode"] }
 axum = { version = "0.8.9", features = ["macros"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "cookie-private"] }
 base64ct = "1.8.3"
 chrono = "0.4.45"
 cookie = "0.18.2"
-jsonwebtoken = { version = "11.0.0", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 memory-serve = "2.3.0"
-metrics = { version = "0.24.6", default-features = false }
-metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
+metrics = { version = "0.25.1", default-features = false }
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
 percent-encoding = "2.3.2"
 pulldown-cmark = "0.13.4"
 regex = "1.13.1"

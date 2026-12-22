@@ -131,8 +131,10 @@ pub async fn main() -> Result<()> {
 /// Create the axum [`Router`] for nbsp
 pub async fn create_nbsp_router(pool: &PgPool, config: &NbspConfig) -> Router {
     let cookies_key = config.nbsp_cookies_key.clone();
-    let jwt_encoding_key = EncodingKey::from_secret(config.nbsp_jwt_signing_key.as_bytes());
-    let jwt_decoding_key = DecodingKey::from_secret(config.nbsp_jwt_signing_key.as_bytes());
+    let jwt_encoding_key =
+        EncodingKey::from_secret(config.nbsp_jwt_signing_key.as_bytes()).unwrap();
+    let jwt_decoding_key =
+        DecodingKey::from_secret(config.nbsp_jwt_signing_key.as_bytes()).unwrap();
     let content_security_policy = config.nbsp_content_security_policy.clone();
 
     let global_state = GlobalState {
