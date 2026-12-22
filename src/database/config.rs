@@ -148,6 +148,7 @@ impl NbspConfig {
             let secret = Key::generate();
             config.nbsp_jwt_signing_key = Base64::encode_string(
                 DecodingKey::from_secret(secret.master())
+                    .unwrap()
                     .try_get_as_bytes()
                     .unwrap(),
             );
