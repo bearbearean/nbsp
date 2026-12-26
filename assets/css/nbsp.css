@@ -191,20 +191,6 @@ body {
     content: '*';
   }
 
-  .submit {
-    background-color: #c1ff0711;
-    border: 1px solid #c1ff07;
-    border-radius: 4px;
-    color: #ffffff;
-    cursor: pointer;
-    font-weight: bold;
-    padding: 4px 10px;
-
-    &:hover {
-      background-color: #c1ff0722;
-    }
-  }
-
   .error-message {
     background-color: #fa910722;
     border: 1px solid #fa9107;
@@ -273,6 +259,7 @@ body {
     border-radius: 4px;
     box-shadow: 0 0 4px 0px #000000;
     list-style: none;
+    margin-top: 4px;
     padding: 10px;
 
     .post-title {
@@ -281,6 +268,30 @@ body {
   }
 }
 
+.post-list-header {
+  margin-bottom: 10px;
+
+  .button.create-a-new-post {
+    margin-left: auto;
+  }
+}
+
 .no-underline {
   text-decoration: none;
+}
+
+.button {
+  background-color: #c1ff0711;
+  border: 1px solid #c1ff07;
+  border-radius: 4px;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-block;
+  font-weight: bold;
+  padding: 4px 10px;
+  text-decoration: none;
+
+  &:hover {
+    background-color: #c1ff0722;
+  }
 }
