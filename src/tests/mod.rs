@@ -49,6 +49,8 @@ async fn test_axum_get_routes_as_anonymous() {
         ("/account/invites", StatusCode::SEE_OTHER),
         ("/account/profile", StatusCode::SEE_OTHER),
         ("/user/nbsp", StatusCode::SEE_OTHER),
+        ("/post/new", StatusCode::SEE_OTHER),
+        ("/post/view/1", StatusCode::SEE_OTHER),
         // Non-existent routes
         ("/test-404", StatusCode::NOT_FOUND),
     ];
@@ -186,5 +188,105 @@ async fn test_axum_routes_as_authed() {
             .unwrap();
         let response = router.ready().await.unwrap().call(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    // GET /post/view/1
+    {
+        // Check that no post exists for ID 1
+        let request = Request::get("/post/view/1")
+            .header("Cookie", cookies.first().unwrap())
+            .header("Cookie", cookies.get(1).unwrap())
+            .body(Body::empty())
+            .unwrap();
+        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    // GET /post/new
+    {
+        //
+        let request = Request::get("/post/new")
+            .header("Cookie", cookies.first().unwrap())
+            .header("Cookie", cookies.get(1).unwrap())
+            .body(Body::empty())
+            .unwrap();
+        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        assert!(body.contains(r#"<form action="/post/new" method="post" class="form">"#));
+    }
+
+    // POST /post/new
+    {
+        // Create a new post
+        let request = Request::post("/post/new")
+            .header("Cookie", cookies.first().unwrap())
+            .header("Cookie", cookies.get(1).unwrap())
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(Body::from(
+                "title=Test 1 Title&markdown=**Test** 1 *Markdown*",
+            ))
+            .unwrap();
+        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        assert_eq!(response.headers().get("Location").unwrap(), "/post/view/1");
+
+        // Fails to create a post with no markdown
+        let request = Request::post("/post/new")
+            .header("Cookie", cookies.first().unwrap())
+            .header("Cookie", cookies.get(1).unwrap())
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(Body::from("title=Test 2 Title&markdown="))
+            .unwrap();
+        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // Fails to create a post with no title
+        let request = Request::post("/post/new")
+            .header("Cookie", cookies.first().unwrap())
+            .header("Cookie", cookies.get(1).unwrap())
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(Body::from("title=&markdown=**Test** 3 *Markdown*"))
+            .unwrap();
+        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    // GET /post/view/1
+    {
+        // The post should now exist
+        let request = Request::get("/post/view/1")
+            .header("Cookie", cookies.first().unwrap())
+            .header("Cookie", cookies.get(1).unwrap())
+            .body(Body::empty())
+            .unwrap();
+        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        assert!(body.contains("<p><strong>Test</strong> 1 <em>Markdown</em></p>"));
+    }
+
+    // GET /
+    {
+        // The post should also exist on the home page post listing
+        let request = Request::get("/")
+            .header("Cookie", cookies.first().unwrap())
+            .header("Cookie", cookies.get(1).unwrap())
+            .body(Body::empty())
+            .unwrap();
+        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        assert!(body.contains(r#"<h2 class="post-title">"#));
+        assert!(body.contains(r#"<a class="no-underline" href="/post/view/1">Test 1 Title</a>"#));
     }
 }
