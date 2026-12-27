@@ -2,6 +2,7 @@ use axum::{
     Router,
     body::Body,
     http::{Request, StatusCode},
+    routing::RouterIntoService,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use tower::{Service, ServiceExt};
@@ -32,10 +33,94 @@ async fn setup_test_fixture() -> (Router, PgPool) {
     (create_nbsp_router(&pool, &config).await, pool.clone())
 }
 
+struct TestFixture {
+    router: RouterIntoService<Body>,
+    pool: PgPool,
+}
+
+impl TestFixture {
+    async fn new() -> Self {
+        let (router, pool) = setup_test_fixture().await;
+        Self {
+            pool,
+            router: router.into_service(),
+        }
+    }
+
+    async fn call_get(
+        &mut self,
+        user: Option<&TestUser>,
+        route: &str,
+    ) -> axum::response::Response<Body> {
+        let mut request = Request::get(route);
+        if let Some(user) = user {
+            for cookie in &user.cookies {
+                request = request.header("Cookie", cookie);
+            }
+        }
+
+        let request = request.body(Body::empty()).unwrap();
+        self.router
+            .ready()
+            .await
+            .unwrap()
+            .call(request)
+            .await
+            .unwrap()
+    }
+
+    async fn call_post_form(
+        &mut self,
+        user: Option<&TestUser>,
+        route: &str,
+        body: String,
+    ) -> axum::response::Response<Body> {
+        let mut request =
+            Request::post(route).header("Content-Type", "application/x-www-form-urlencoded");
+        if let Some(user) = user {
+            for cookie in &user.cookies {
+                request = request.header("Cookie", cookie);
+            }
+        }
+
+        let request = request.body(Body::from(body)).unwrap();
+        self.router
+            .ready()
+            .await
+            .unwrap()
+            .call(request)
+            .await
+            .unwrap()
+    }
+
+    async fn body_to_string(body: Body) -> String {
+        let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        String::from_utf8(body.to_vec()).unwrap()
+    }
+}
+
+struct TestUser {
+    username: String,
+    password: String,
+    cookies: Vec<String>,
+    invite_code: String,
+}
+
+impl TestUser {
+    fn new(username: &str, password: &str, invite_code: &str) -> Self {
+        Self {
+            username: username.to_string(),
+            password: password.to_string(),
+            cookies: vec![],
+            invite_code: invite_code.to_string(),
+        }
+    }
+}
+
 #[tokio::test]
 async fn test_axum_get_routes_as_anonymous() {
-    let (router, _pool) = setup_test_fixture().await;
-    let mut router = router.into_service();
+    let mut fixture = TestFixture::new().await;
+
     let routes = [
         // Public routes
         ("/", StatusCode::OK),
@@ -56,8 +141,7 @@ async fn test_axum_get_routes_as_anonymous() {
     ];
 
     for (route, expected_status_code) in routes {
-        let request = Request::get(route).body(Body::empty()).unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture.call_get(None, route).await;
 
         assert_eq!(
             response.status(),
@@ -73,32 +157,32 @@ async fn test_axum_get_routes_as_anonymous() {
 
 #[tokio::test]
 async fn test_axum_routes_as_authed() {
-    let (router, pool) = setup_test_fixture().await;
-    let mut router = router.into_service();
+    let mut fixture = TestFixture::new().await;
 
     let invite = {
-        let mut txn = pool.begin().await.unwrap();
+        let mut txn = fixture.pool.begin().await.unwrap();
         let invite = Invite::create_new(-1, &mut txn).await.unwrap();
         txn.commit().await.unwrap();
         invite.invite_code.to_string()
     };
 
-    let username = "bear";
-    let password = "Password@123";
+    let mut user_bear = TestUser::new("bear", "Password@123", &invite);
 
     // POST /account/register
     {
-        let body = format!(
-            "username={username}&\
-            password={password}&\
-            confirm_password={password}&\
-            invite={invite}"
-        );
-        let request = Request::post("/account/register")
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(Body::from(body))
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/register",
+                format!(
+                    "username={}&password={}&confirm_password={}&invite={}",
+                    user_bear.username,
+                    user_bear.password,
+                    user_bear.password,
+                    user_bear.invite_code
+                ),
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
         assert!(response.headers().get("set-cookie").is_some());
         let cookies = response
@@ -111,181 +195,139 @@ async fn test_axum_routes_as_authed() {
     }
 
     // POST /account/login
-    let cookies = {
-        let request = Request::post("/account/login")
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(Body::from("username=bear&password=Password@123"))
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+    {
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/login",
+                format!(
+                    "username={}&password={}",
+                    user_bear.username, user_bear.password
+                ),
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
         assert!(response.headers().get("set-cookie").is_some());
-        let cookies = response
+        let mut cookies = response
             .headers()
             .get_all("set-cookie")
             .into_iter()
             .map(|v| v.to_str().unwrap().to_string())
             .collect::<Vec<String>>();
         assert_eq!(cookies.len(), 2);
-        cookies
+        user_bear.cookies.append(&mut cookies);
     };
 
     // GET /user/{username}
     {
         // User exists
-        let request = Request::get(format!("/user/{username}"))
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_get(Some(&user_bear), &format!("/user/{}", user_bear.username))
+            .await;
         assert_eq!(response.status(), StatusCode::OK);
 
         // User does not exist
-        let request = Request::get("/user/not%20exist")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_get(Some(&user_bear), "/user/not%20exist")
+            .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     // GET /account/invites
     {
-        let request = Request::get("/account/invites")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture.call_get(Some(&user_bear), "/account/invites").await;
         assert_eq!(response.status(), StatusCode::OK);
     }
 
     // POST /account/invites
     {
         // Set available invite count to 1
-        let mut txn = pool.begin().await.unwrap();
-        let settings = UserInviteSettings::get_by_user_id(1, &pool).await.unwrap();
+        let mut txn = fixture.pool.begin().await.unwrap();
+        let settings = UserInviteSettings::get_by_user_id(1, &fixture.pool)
+            .await
+            .unwrap();
         UserInviteSettings::save_invite_count(settings.setting_id, 1, &mut txn)
             .await
             .unwrap();
         txn.commit().await.unwrap();
 
         // Then the first POST will work, as we have 1 code available to generate
-        let request = Request::post("/account/invites")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_post_form(Some(&user_bear), "/account/invites", "".to_string())
+            .await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
 
         // And the second POST will fail, as we then do not have codes left
-        let request = Request::post("/account/invites")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_post_form(Some(&user_bear), "/account/invites", "".to_string())
+            .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
-    // GET /post/view/1
+    // // GET /post/view/1
     {
         // Check that no post exists for ID 1
-        let request = Request::get("/post/view/1")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture.call_get(Some(&user_bear), "/post/view/1").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
-    // GET /post/new
+    // // GET /post/new
     {
-        //
-        let request = Request::get("/post/new")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture.call_get(Some(&user_bear), "/post/new").await;
         assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = String::from_utf8(body.to_vec()).unwrap();
+        let body = TestFixture::body_to_string(response.into_body()).await;
         assert!(body.contains(r#"<form action="/post/new" method="post" class="form">"#));
     }
 
     // POST /post/new
     {
         // Create a new post
-        let request = Request::post("/post/new")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(Body::from(
-                "title=Test 1 Title&markdown=**Test** 1 *Markdown*",
-            ))
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_post_form(
+                Some(&user_bear),
+                "/post/new",
+                "title=Test 1 Title&markdown=**Test** 1 *Markdown*".to_string(),
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
         assert_eq!(response.headers().get("Location").unwrap(), "/post/view/1");
 
         // Fails to create a post with no markdown
-        let request = Request::post("/post/new")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(Body::from("title=Test 2 Title&markdown="))
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_post_form(
+                Some(&user_bear),
+                "/post/new",
+                "title=Test 2 Title&markdown=".to_string(),
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
         // Fails to create a post with no title
-        let request = Request::post("/post/new")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(Body::from("title=&markdown=**Test** 3 *Markdown*"))
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture
+            .call_post_form(
+                Some(&user_bear),
+                "/post/new",
+                "title=&markdown=**Test** 3 *Markdown*".to_string(),
+            )
+            .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     // GET /post/view/1
     {
         // The post should now exist
-        let request = Request::get("/post/view/1")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture.call_get(Some(&user_bear), "/post/view/1").await;
         assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = String::from_utf8(body.to_vec()).unwrap();
+        let body = TestFixture::body_to_string(response.into_body()).await;
         assert!(body.contains("<p><strong>Test</strong> 1 <em>Markdown</em></p>"));
     }
 
     // GET /
     {
         // The post should also exist on the home page post listing
-        let request = Request::get("/")
-            .header("Cookie", cookies.first().unwrap())
-            .header("Cookie", cookies.get(1).unwrap())
-            .body(Body::empty())
-            .unwrap();
-        let response = router.ready().await.unwrap().call(request).await.unwrap();
+        let response = fixture.call_get(Some(&user_bear), "/").await;
         assert_eq!(response.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = String::from_utf8(body.to_vec()).unwrap();
+        let body = TestFixture::body_to_string(response.into_body()).await;
         assert!(body.contains(r#"<h2 class="post-title">"#));
         assert!(body.contains(r#"<a class="no-underline" href="/post/view/1">Test 1 Title</a>"#));
     }
