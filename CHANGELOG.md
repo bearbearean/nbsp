@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.0.7](https://github.com/bearbearean/nbsp/compare/v0.0.6...v0.0.7) - 2026-12-28
+
+### Added
+
+- add new post button to home page
+
+### Fixed
+
+- prune Prometheus metrics after 10 minutes ([#55](https://github.com/bearbearean/nbsp/pull/55))
+
+### Other
+
+- add cargo-audit
+- *(tests)* add more tests for account registration and login
+- *(tests)* clean up integration tests by adding a TestFixture struct
+- *(tests)* add integration tests for posts
+- Merge pull request #59 from bearbearean/dependabot/cargo/dev/thiserror-2.0.24
+- Merge pull request #58 from bearbearean/dependabot/cargo/dev/axum-extra-0.12.7
+- *(deps)* bump thiserror from 2.0.21 to 2.0.24
+- *(deps)* bump axum-extra from 0.12.6 to 0.12.7
+- *(deps)* bump ammonia from 4.2.6 to 4.2.7
+
 ## [0.0.6](https://github.com/bearbearean/nbsp/compare/v0.0.5...v0.0.6) - 2026-12-22
 
 ### Added
