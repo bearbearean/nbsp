@@ -16,5 +16,6 @@ pkgs.mkShell rec {
     mdbook
     cargo-nextest
     cargo-llvm-cov
+    cargo-audit
   ];
 }

@@ -304,6 +304,12 @@ pub fn start_metrics_recorder() -> PrometheusHandle {
     ];
 
     let recorder = PrometheusBuilder::new()
+        // Prune idle metrics after 10 minutes to prevent them from filling endlessly
+        // https://github.com/bearbearean/nbsp/issues/55
+        .idle_timeout(
+            metrics_util::MetricKindMask::ALL,
+            Some(std::time::Duration::from_secs(60 * 10)),
+        )
         .set_buckets_for_metric(
             Matcher::Full("http_requests_duration_seconds".to_string()),
             EXPONENTIAL_SECONDS,
