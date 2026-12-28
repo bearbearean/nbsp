@@ -192,6 +192,73 @@ async fn test_axum_routes_as_authed() {
             .map(|v| v.to_str().unwrap().to_string())
             .collect::<Vec<String>>();
         assert_eq!(cookies.len(), 2);
+
+        // Fails to register with used invite code
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/register",
+                format!(
+                    "username={}&password={}&confirm_password={}&invite={}",
+                    "bear2", user_bear.password, user_bear.password, user_bear.invite_code
+                ),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = TestFixture::body_to_string(response.into_body()).await;
+        assert!(body.contains("Your invite code is invalid or has already been used"));
+
+        let new_invite_code = {
+            let mut txn = fixture.pool.begin().await.unwrap();
+            let invite = Invite::create_new(-1, &mut txn).await.unwrap();
+            txn.commit().await.unwrap();
+            invite.invite_code.to_string()
+        };
+
+        // Fails to register with used username
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/register",
+                format!(
+                    "username={}&password={}&confirm_password={}&invite={}",
+                    user_bear.username, user_bear.password, user_bear.password, new_invite_code
+                ),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = TestFixture::body_to_string(response.into_body()).await;
+        assert!(body.contains("Your requested username is already in use"));
+
+        // Fails to register with different passwords
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/register",
+                format!(
+                    "username={}&password={}&confirm_password={}&invite={}",
+                    "bear2", "Password@123", "Password@456", new_invite_code
+                ),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = TestFixture::body_to_string(response.into_body()).await;
+        assert!(body.contains("Your submitted data does not match the format requirements"));
+
+        // Fails to register with bad username format
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/register",
+                format!(
+                    "username={}&password={}&confirm_password={}&invite={}",
+                    "bear 2", user_bear.password, user_bear.password, new_invite_code
+                ),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = TestFixture::body_to_string(response.into_body()).await;
+        assert!(body.contains("Your submitted data does not match the format requirements"));
     }
 
     // POST /account/login
@@ -216,6 +283,30 @@ async fn test_axum_routes_as_authed() {
             .collect::<Vec<String>>();
         assert_eq!(cookies.len(), 2);
         user_bear.cookies.append(&mut cookies);
+
+        // Fails to login with incorrect password
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/login",
+                "username=bear&password=NotPassword@123".to_string(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let body = TestFixture::body_to_string(response.into_body()).await;
+        assert!(body.contains("Incorrect username and password"));
+
+        // Fails to login with non-existing user
+        let response = fixture
+            .call_post_form(
+                None,
+                "/account/login",
+                "username=not%20exist&password=Password@123".to_string(),
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let body = TestFixture::body_to_string(response.into_body()).await;
+        assert!(body.contains("Incorrect username and password"));
     };
 
     // GET /user/{username}
