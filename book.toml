@@ -13,3 +13,5 @@ build-dir = "mdbook"
 
 [output.html]
 cname="nbsp.bearbearean.dev"
+
+[output.linkcheck2]

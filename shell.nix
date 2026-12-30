@@ -14,6 +14,7 @@ pkgs.mkShell rec {
     podman
     commitlint
     mdbook
+    mdbook-linkcheck2
     cargo-nextest
     cargo-llvm-cov
     cargo-audit
