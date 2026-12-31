@@ -11,6 +11,7 @@ env:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   build:
@@ -36,15 +37,24 @@ jobs:
       uses: dtolnay/rust-toolchain@v1
       with:
         toolchain: stable
-    - name: Install nextest
+    - name: Install test tools
       uses: taiki-e/install-action@v2
       with:
-        tool: nextest
+        tool: nextest,cargo-llvm-cov
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
     - name: Build
       run: cargo build --verbose
     - name: Run tests
-      run: cargo nextest run --verbose
+      run: cargo llvm-cov --lcov --output-path coverage.lcov --verbose nextest --no-fail-fast
       env:
         NBSP_PG_HOST: "/var/run/postgresql"
+    - name: Install lcov
+      run: sudo apt-get update && sudo apt-get install --assume-yes lcov
+    - name: Report code coverage
+      uses: zgosalvez/github-actions-report-lcov@v7
+      with:
+        coverage-files: coverage.lcov
+        artifact-name: code-coverage-report
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+        update-comment: true
